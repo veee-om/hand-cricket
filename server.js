@@ -6,7 +6,12 @@ const { Server } = require("socket.io");
 const PORT = process.env.PORT || 3000;
 const ROOM_CODE_LENGTH = 5;
 const MAX_PLAYERS = 2;
-const MAX_BALLS = 6;
+const DEFAULT_OVERS = 1;
+const DEFAULT_WICKETS = 1;
+const MIN_OVERS = 1;
+const MAX_OVERS = 5;
+const MIN_WICKETS = 1;
+const MAX_WICKETS = 10;
 const MIN_CHOICE = 1;
 const MAX_CHOICE = 6;
 
@@ -79,6 +84,37 @@ function otherPlayerId(room, playerId) {
   return otherPlayer ? otherPlayer.id : null;
 }
 
+function normalizePlayerName(name, fallback) {
+  const trimmedName = String(name || "").trim().replace(/\s+/g, " ");
+
+  if (!trimmedName) {
+    return fallback;
+  }
+
+  return trimmedName.slice(0, 18);
+}
+
+function normalizeNumber(value, fallback, min, max) {
+  const number = Number(value);
+
+  if (!Number.isInteger(number)) {
+    return fallback;
+  }
+
+  return Math.min(max, Math.max(min, number));
+}
+
+function normalizeSettings(settings = {}) {
+  const overs = normalizeNumber(settings.overs, DEFAULT_OVERS, MIN_OVERS, MAX_OVERS);
+  const wickets = normalizeNumber(settings.wickets, DEFAULT_WICKETS, MIN_WICKETS, MAX_WICKETS);
+
+  return {
+    overs,
+    wickets,
+    maxBalls: overs * 6,
+  };
+}
+
 function publicPlayers(room) {
   return room.players.map((player) => ({
     id: player.id,
@@ -130,7 +166,7 @@ function startMatch(room, firstBatterId) {
     bowlingId: firstBowlerId,
     score: 0,
     balls: 0,
-    isOut: false,
+    wickets: 0,
     target: null,
   };
 }
@@ -142,7 +178,7 @@ function startNextInnings(room) {
     battingId: room.match.battingId,
     score: firstInningsScore,
     balls: room.match.balls,
-    isOut: room.match.isOut,
+    wickets: room.match.wickets,
   });
   room.inningsNumber = 2;
   room.choices = {};
@@ -151,7 +187,7 @@ function startNextInnings(room) {
     bowlingId: room.initialBatterId,
     score: 0,
     balls: 0,
-    isOut: false,
+    wickets: 0,
     target: firstInningsScore + 1,
   };
 }
@@ -164,7 +200,7 @@ function finishMatch(room, winnerId) {
     battingId: room.match.battingId,
     score: room.match.score,
     balls: room.match.balls,
-    isOut: room.match.isOut,
+    wickets: room.match.wickets,
   });
 }
 
@@ -177,7 +213,7 @@ function decideSecondInnings(room) {
     return true;
   }
 
-  if (room.match.isOut || room.match.balls >= MAX_BALLS) {
+  if (room.match.wickets >= room.settings.wickets || room.match.balls >= room.settings.maxBalls) {
     if (chasingScore === firstScore) {
       finishMatch(room, null);
     } else {
@@ -199,7 +235,7 @@ function processDelivery(room) {
 
   room.match.balls += 1;
   room.match.score += runs;
-  room.match.isOut = out;
+  room.match.wickets += out ? 1 : 0;
   room.choices = {};
   room.eventCounter = (room.eventCounter || 0) + 1;
   room.lastDelivery = {
@@ -213,7 +249,10 @@ function processDelivery(room) {
       : `${runs} run${runs === 1 ? "" : "s"} added.`,
   };
 
-  if (room.inningsNumber === 1 && (out || room.match.balls >= MAX_BALLS)) {
+  if (
+    room.inningsNumber === 1 &&
+    (room.match.wickets >= room.settings.wickets || room.match.balls >= room.settings.maxBalls)
+  ) {
     startNextInnings(room);
     return;
   }
@@ -238,6 +277,8 @@ function makeStateFor(room, socketId) {
     status: room.status,
     players: publicPlayers(room),
     you: you ? { id: you.id, label: you.label } : null,
+    hostId: room.hostId,
+    settings: room.settings,
     match,
     inningsNumber: room.inningsNumber,
     inningsScores: room.inningsScores,
@@ -246,8 +287,9 @@ function makeStateFor(room, socketId) {
     toss: room.toss,
     choicesLocked: Object.keys(room.choices),
     yourChoiceLocked: Boolean(room.choices[socketId]),
+    yourChoice: room.choices[socketId] || null,
     rematchRequests: Array.from(room.rematchRequests),
-    maxBalls: MAX_BALLS,
+    maxBalls: room.settings.maxBalls,
   };
 }
 
@@ -272,11 +314,21 @@ function removeRoomIfEmpty(room) {
 io.on("connection", (socket) => {
   socket.on("room:create", (...args) => {
     const ack = getAck(args);
+    const payload = args.find((arg) => arg && typeof arg === "object" && typeof arg !== "function") || {};
     const code = createUniqueRoomCode();
+    const settings = normalizeSettings(payload.settings);
     const room = {
       code,
       status: "waiting",
-      players: [{ id: socket.id, label: "Player 1", connected: true }],
+      hostId: socket.id,
+      settings,
+      players: [
+        {
+          id: socket.id,
+          label: normalizePlayerName(payload.playerName, "Player 1"),
+          connected: true,
+        },
+      ],
       eventCounter: 0,
       match: null,
       inningsNumber: 0,
@@ -298,7 +350,9 @@ io.on("connection", (socket) => {
     emitRoomState(room);
   });
 
-  socket.on("room:join", (roomCode, ack) => {
+  socket.on("room:join", (payload, ack) => {
+    const roomCode = typeof payload === "object" ? payload.roomCode : payload;
+    const playerName = typeof payload === "object" ? payload.playerName : "";
     const code = String(roomCode || "").trim().toUpperCase();
     const room = rooms.get(code);
 
@@ -312,7 +366,11 @@ io.on("connection", (socket) => {
       return;
     }
 
-    room.players.push({ id: socket.id, label: "Player 2", connected: true });
+    room.players.push({
+      id: socket.id,
+      label: normalizePlayerName(playerName, "Player 2"),
+      connected: true,
+    });
     socket.data.roomCode = code;
     socket.join(code);
     startToss(room, room.players[0].id);

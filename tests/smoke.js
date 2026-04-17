@@ -106,8 +106,17 @@ async function run() {
   timeout = setTimeout(() => fail("Smoke test timed out."), TIMEOUT_MS);
 
   await Promise.all([waitForConnect(host, "Host"), waitForConnect(guest, "Guest")]);
-  const created = await emitAck(host, "room:create");
-  await emitAck(guest, "room:join", created.roomCode);
+  const created = await emitAck(host, "room:create", {
+    playerName: "Vyom",
+    settings: {
+      overs: 1,
+      wickets: 1,
+    },
+  });
+  await emitAck(guest, "room:join", {
+    roomCode: created.roomCode,
+    playerName: "Friend",
+  });
   let state = await waitForState(host, () => hostState, (roomState) => roomState.status === "toss", "toss");
   const caller = state.toss.callerId === state.you.id ? host : guest;
   await emitAck(caller, "game:tossCall", "heads");

@@ -2,12 +2,19 @@ const socket = io();
 
 const elements = {
   lobbyPanel: document.getElementById("lobby-panel"),
+  tossPage: document.getElementById("toss-page"),
   gamePanel: document.getElementById("game-panel"),
   createRoom: document.getElementById("create-room"),
   joinRoom: document.getElementById("join-room"),
+  hostName: document.getElementById("host-name"),
+  guestName: document.getElementById("guest-name"),
+  oversInput: document.getElementById("overs-input"),
+  wicketsInput: document.getElementById("wickets-input"),
   roomCodeInput: document.getElementById("room-code-input"),
   roomCode: document.getElementById("room-code"),
+  tossRoomCode: document.getElementById("toss-room-code"),
   youLabel: document.getElementById("you-label"),
+  tossYouLabel: document.getElementById("toss-you-label"),
   statusCopy: document.getElementById("status-copy"),
   inningsTitle: document.getElementById("innings-title"),
   roleCopy: document.getElementById("role-copy"),
@@ -57,6 +64,10 @@ function setLobbyReady(isReady) {
   elements.createRoom.disabled = !isReady;
   elements.joinRoom.disabled = !isReady;
   elements.roomCodeInput.disabled = !isReady;
+  elements.hostName.disabled = !isReady;
+  elements.guestName.disabled = !isReady;
+  elements.oversInput.disabled = !isReady;
+  elements.wicketsInput.disabled = !isReady;
 }
 
 function emitWithAck(eventName, payload, fallbackError) {
@@ -146,7 +157,7 @@ function renderInnings(state) {
       const label = `${index === 0 ? "First" : "Second"} innings`;
       const batter = playerLabel(state, innings.battingId);
 
-      return `<li><span>${label}: ${batter}</span><span>${innings.score} (${innings.balls})</span></li>`;
+      return `<li><span>${label}: ${batter}</span><span>${innings.score}/${innings.wickets} (${innings.balls})</span></li>`;
     })
     .join("");
 }
@@ -206,7 +217,7 @@ function renderMatch(state) {
     : isBowling
       ? "You are bowling. Match the batter's number to take the wicket."
       : `${battingLabel} is batting against ${bowlingLabel}.`;
-  elements.scoreText.textContent = `${match.score} / ${match.isOut ? 1 : 0}`;
+  elements.scoreText.textContent = `${match.score} / ${match.wickets}`;
   elements.ballsText.textContent = `${match.balls} / ${state.maxBalls}`;
   elements.targetText.textContent = match.target ? String(match.target) : "Set first";
 
@@ -222,8 +233,6 @@ function renderToss(state) {
   const isToss = state.status === "toss" && toss;
   const isCaller = toss?.callerId === state.you?.id;
   const isWinner = toss?.winnerId === state.you?.id;
-
-  elements.tossPanel.hidden = !isToss;
 
   if (!isToss) {
     return;
@@ -270,8 +279,10 @@ function renderChoices(state) {
   const canChoose = isMyTurnToChoose(state);
 
   for (const button of elements.numberButtons) {
+    const isSelected = Number(button.dataset.choice) === state.yourChoice;
+
     button.disabled = !canChoose;
-    button.classList.toggle("locked", state.yourChoiceLocked);
+    button.classList.toggle("locked", isSelected);
   }
 }
 
@@ -340,9 +351,12 @@ function maybeShowMatchPopup(state) {
 function render(state) {
   latestState = state;
   elements.lobbyPanel.hidden = true;
-  elements.gamePanel.hidden = false;
+  elements.tossPage.hidden = state.status !== "toss";
+  elements.gamePanel.hidden = state.status === "toss";
   elements.roomCode.textContent = state.roomCode;
+  elements.tossRoomCode.textContent = state.roomCode;
   elements.youLabel.textContent = state.you?.label || "Spectator";
+  elements.tossYouLabel.textContent = state.you?.label || "Spectator";
   elements.statusCopy.textContent =
     state.status === "waiting"
       ? "Room created. Share the code with Player 2."
@@ -365,7 +379,15 @@ function render(state) {
 }
 
 elements.createRoom.addEventListener("click", () => {
-  socket.emit("room:create", (response) => {
+  const payload = {
+    playerName: elements.hostName.value,
+    settings: {
+      overs: Number(elements.oversInput.value),
+      wickets: Number(elements.wicketsInput.value),
+    },
+  };
+
+  socket.emit("room:create", payload, (response) => {
     if (!response?.ok) {
       setMessage(response?.error || "Could not create a room.", "error");
     }
@@ -380,7 +402,14 @@ elements.joinRoom.addEventListener("click", () => {
     return;
   }
 
-  emitWithAck("room:join", roomCode, "Could not join that room.");
+  emitWithAck(
+    "room:join",
+    {
+      roomCode,
+      playerName: elements.guestName.value,
+    },
+    "Could not join that room."
+  );
 });
 
 elements.roomCodeInput.addEventListener("input", () => {
@@ -400,6 +429,15 @@ elements.roomCode.addEventListener("click", async () => {
 
   await navigator.clipboard.writeText(latestState.roomCode);
   setMessage("Room code copied.");
+});
+
+elements.tossRoomCode.addEventListener("click", async () => {
+  if (!latestState?.roomCode || !navigator.clipboard) {
+    return;
+  }
+
+  await navigator.clipboard.writeText(latestState.roomCode);
+  elements.statusCopy.textContent = "Room code copied.";
 });
 
 for (const button of elements.numberButtons) {

@@ -35,6 +35,41 @@
           <div class="panel-block">
             <p class="section-label">Create</p>
             <h2>Host a new room</h2>
+            <label class="field-label" for="host-name">Your name</label>
+            <input
+              id="host-name"
+              class="text-input name-input"
+              type="text"
+              maxlength="18"
+              placeholder="Player 1"
+              autocomplete="name"
+            />
+            <div class="settings-grid">
+              <label>
+                <span class="field-label">Overs</span>
+                <input
+                  id="overs-input"
+                  class="text-input"
+                  type="number"
+                  inputmode="numeric"
+                  min="1"
+                  max="5"
+                  value="1"
+                />
+              </label>
+              <label>
+                <span class="field-label">Wickets</span>
+                <input
+                  id="wickets-input"
+                  class="text-input"
+                  type="number"
+                  inputmode="numeric"
+                  min="1"
+                  max="10"
+                  value="1"
+                />
+              </label>
+            </div>
             <button id="create-room" class="primary-button" type="button">
               Create Room Code
             </button>
@@ -43,6 +78,16 @@
           <div class="panel-block">
             <p class="section-label">Join</p>
             <h2>Enter a room code</h2>
+            <label class="field-label" for="guest-name">Your name</label>
+            <input
+              id="guest-name"
+              class="text-input name-input"
+              type="text"
+              maxlength="18"
+              placeholder="Player 2"
+              autocomplete="name"
+            />
+            <label class="field-label" for="room-code-input">Room code</label>
             <div class="join-row">
               <input
                 id="room-code-input"
@@ -57,6 +102,50 @@
                 Join
               </button>
             </div>
+          </div>
+        </div>
+      </section>
+
+      <section id="toss-page" class="toss-page control-band" hidden>
+        <div class="room-strip">
+          <div>
+            <p class="section-label">Room Code</p>
+            <button id="toss-room-code" class="code-button" type="button">
+              -----
+            </button>
+          </div>
+          <div>
+            <p class="section-label">You Are</p>
+            <h2 id="toss-you-label">Player</h2>
+          </div>
+        </div>
+
+        <div id="toss-panel" class="toss-panel">
+          <div class="coin-stage">
+            <div class="coin-face" aria-hidden="true">H</div>
+          </div>
+          <div>
+            <p class="section-label">Toss</p>
+            <h2 id="toss-title">Call the toss</h2>
+            <p id="toss-copy" class="helper-text">
+              The coin decides who chooses to bat or bowl.
+            </p>
+          </div>
+          <div id="toss-call-actions" class="action-row">
+            <button class="secondary-button" data-toss-call="heads" type="button">
+              Heads
+            </button>
+            <button class="secondary-button" data-toss-call="tails" type="button">
+              Tails
+            </button>
+          </div>
+          <div id="toss-decision-actions" class="action-row" hidden>
+            <button class="primary-button" data-toss-decision="bat" type="button">
+              Bat First
+            </button>
+            <button class="secondary-button" data-toss-decision="bowl" type="button">
+              Bowl First
+            </button>
           </div>
         </div>
       </section>
@@ -97,32 +186,6 @@
             <p id="role-copy" class="helper-text">
               Share the room code so the second player can join.
             </p>
-          </div>
-
-          <div id="toss-panel" class="toss-panel" hidden>
-            <div>
-              <p class="section-label">Toss</p>
-              <h2 id="toss-title">Call the toss</h2>
-              <p id="toss-copy" class="helper-text">
-                The coin decides who chooses to bat or bowl.
-              </p>
-            </div>
-            <div id="toss-call-actions" class="action-row">
-              <button class="secondary-button" data-toss-call="heads" type="button">
-                Heads
-              </button>
-              <button class="secondary-button" data-toss-call="tails" type="button">
-                Tails
-              </button>
-            </div>
-            <div id="toss-decision-actions" class="action-row" hidden>
-              <button class="primary-button" data-toss-decision="bat" type="button">
-                Bat First
-              </button>
-              <button class="secondary-button" data-toss-decision="bowl" type="button">
-                Bowl First
-              </button>
-            </div>
           </div>
 
           <div id="choice-panel" class="number-grid" aria-label="Choose a number from 1 to 6">
