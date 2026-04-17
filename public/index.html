@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Vyom's Cricket Turf</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;700;800&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body>
+    <main class="app-shell">
+      <section class="scoreboard-band">
+        <div class="title-copy">
+          <p class="eyebrow">Online Hand Cricket</p>
+          <h1>Vyom's Cricket Turf</h1>
+          <p id="status-copy" class="helper-text">
+            Create a room, share the code, and swing with numbers 1 to 6.
+          </p>
+        </div>
+
+        <img
+          class="turf-art"
+          src="./assets/turf.svg"
+          alt="Cricket pitch under stadium lights"
+        />
+      </section>
+
+      <section id="lobby-panel" class="control-band">
+        <div class="join-grid">
+          <div class="panel-block">
+            <p class="section-label">Create</p>
+            <h2>Host a new room</h2>
+            <button id="create-room" class="primary-button" type="button">
+              Create Room Code
+            </button>
+          </div>
+
+          <div class="panel-block">
+            <p class="section-label">Join</p>
+            <h2>Enter a room code</h2>
+            <div class="join-row">
+              <input
+                id="room-code-input"
+                class="text-input"
+                type="text"
+                inputmode="text"
+                maxlength="8"
+                placeholder="ABCDE"
+                autocomplete="off"
+              />
+              <button id="join-room" class="secondary-button" type="button">
+                Join
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section id="game-panel" class="game-grid" hidden>
+        <div class="match-panel">
+          <div class="room-strip">
+            <div>
+              <p class="section-label">Room Code</p>
+              <button id="room-code" class="code-button" type="button">
+                -----
+              </button>
+            </div>
+            <div>
+              <p class="section-label">You Are</p>
+              <h2 id="you-label">Player</h2>
+            </div>
+          </div>
+
+          <div class="score-row">
+            <article class="score-tile">
+              <p class="section-label">Score</p>
+              <strong id="score-text">0 / 0</strong>
+            </article>
+            <article class="score-tile">
+              <p class="section-label">Balls</p>
+              <strong id="balls-text">0 / 6</strong>
+            </article>
+            <article class="score-tile">
+              <p class="section-label">Target</p>
+              <strong id="target-text">Set first</strong>
+            </article>
+          </div>
+
+          <div class="crease-panel">
+            <p class="section-label">At The Crease</p>
+            <h2 id="innings-title">Waiting for Player 2</h2>
+            <p id="role-copy" class="helper-text">
+              Share the room code so the second player can join.
+            </p>
+          </div>
+
+          <div id="choice-panel" class="number-grid" aria-label="Choose a number from 1 to 6">
+            <button class="number-button" data-choice="1" type="button">1</button>
+            <button class="number-button" data-choice="2" type="button">2</button>
+            <button class="number-button" data-choice="3" type="button">3</button>
+            <button class="number-button" data-choice="4" type="button">4</button>
+            <button class="number-button" data-choice="5" type="button">5</button>
+            <button class="number-button" data-choice="6" type="button">6</button>
+          </div>
+
+          <p id="message-banner" class="message-banner" aria-live="polite"></p>
+
+          <button id="rematch-button" class="primary-button wide-button" type="button" hidden>
+            Rematch With Swapped Roles
+          </button>
+        </div>
+
+        <aside class="side-panel">
+          <div>
+            <p class="section-label">Players</p>
+            <ul id="players-list" class="players-list"></ul>
+          </div>
+
+          <div class="delivery-card">
+            <p class="section-label">Last Ball</p>
+            <h3 id="last-ball-title">No ball yet</h3>
+            <p id="last-ball-copy" class="helper-text">
+              Both players pick secretly. If the numbers match, the batter is out.
+            </p>
+          </div>
+
+          <div>
+            <p class="section-label">Innings</p>
+            <ol id="innings-list" class="innings-list"></ol>
+          </div>
+        </aside>
+      </section>
+    </main>
+
+    <script src="/socket.io/socket.io.js"></script>
+    <script src="./script.js"></script>
+  </body>
+</html>
