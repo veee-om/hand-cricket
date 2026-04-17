@@ -87,6 +87,26 @@ function publicPlayers(room) {
   }));
 }
 
+function startToss(room, callerId) {
+  room.status = "toss";
+  room.match = null;
+  room.inningsNumber = 0;
+  room.inningsScores = [];
+  room.choices = {};
+  room.rematchRequests = new Set();
+  room.lastDelivery = null;
+  room.winnerId = null;
+  room.toss = {
+    phase: "call",
+    callerId,
+    call: null,
+    result: null,
+    winnerId: null,
+    decision: null,
+    spinId: (room.toss?.spinId || 0) + 1,
+  };
+}
+
 function startMatch(room, firstBatterId) {
   const firstBowlerId = otherPlayerId(room, firstBatterId);
 
@@ -99,6 +119,12 @@ function startMatch(room, firstBatterId) {
   room.choices = {};
   room.lastDelivery = null;
   room.winnerId = null;
+  room.eventCounter = (room.eventCounter || 0) + 1;
+  room.toss = {
+    ...room.toss,
+    phase: "complete",
+    decision: firstBatterId === room.toss?.winnerId ? "bat" : "bowl",
+  };
   room.match = {
     battingId: firstBatterId,
     bowlingId: firstBowlerId,
@@ -120,13 +146,6 @@ function startNextInnings(room) {
   });
   room.inningsNumber = 2;
   room.choices = {};
-  room.lastDelivery = {
-    batterChoice: null,
-    bowlerChoice: null,
-    runs: 0,
-    out: false,
-    text: `Innings break. Target is ${firstInningsScore + 1}.`,
-  };
   room.match = {
     battingId: room.initialBowlerId,
     bowlingId: room.initialBatterId,
@@ -182,7 +201,9 @@ function processDelivery(room) {
   room.match.score += runs;
   room.match.isOut = out;
   room.choices = {};
+  room.eventCounter = (room.eventCounter || 0) + 1;
   room.lastDelivery = {
+    id: room.eventCounter,
     batterChoice,
     bowlerChoice,
     runs,
@@ -222,6 +243,7 @@ function makeStateFor(room, socketId) {
     inningsScores: room.inningsScores,
     lastDelivery: room.lastDelivery,
     winnerId: room.winnerId,
+    toss: room.toss,
     choicesLocked: Object.keys(room.choices),
     yourChoiceLocked: Boolean(room.choices[socketId]),
     rematchRequests: Array.from(room.rematchRequests),
@@ -255,6 +277,7 @@ io.on("connection", (socket) => {
       code,
       status: "waiting",
       players: [{ id: socket.id, label: "Player 1", connected: true }],
+      eventCounter: 0,
       match: null,
       inningsNumber: 0,
       inningsScores: [],
@@ -264,6 +287,7 @@ io.on("connection", (socket) => {
       winnerId: null,
       initialBatterId: null,
       initialBowlerId: null,
+      toss: null,
     };
 
     rooms.set(code, room);
@@ -291,9 +315,75 @@ io.on("connection", (socket) => {
     room.players.push({ id: socket.id, label: "Player 2", connected: true });
     socket.data.roomCode = code;
     socket.join(code);
-    startMatch(room, room.players[0].id);
+    startToss(room, room.players[0].id);
 
     ack?.({ ok: true, roomCode: code, playerLabel: "Player 2" });
+    emitRoomState(room);
+  });
+
+  socket.on("game:tossCall", (call, ack) => {
+    const room = getRoomForSocket(socket);
+    const player = room ? getPlayer(room, socket.id) : null;
+    const normalizedCall = String(call || "").trim().toLowerCase();
+
+    if (!room || !player || room.status !== "toss" || room.toss?.phase !== "call") {
+      ack?.({ ok: false, error: "The toss is not ready." });
+      return;
+    }
+
+    if (room.toss.callerId !== socket.id) {
+      ack?.({ ok: false, error: "The other player is calling the toss." });
+      return;
+    }
+
+    if (!["heads", "tails"].includes(normalizedCall)) {
+      ack?.({ ok: false, error: "Call heads or tails." });
+      return;
+    }
+
+    const result = Math.random() < 0.5 ? "heads" : "tails";
+    const winnerId =
+      normalizedCall === result ? socket.id : otherPlayerId(room, socket.id);
+
+    room.toss = {
+      ...room.toss,
+      phase: "decide",
+      call: normalizedCall,
+      result,
+      winnerId,
+    };
+
+    ack?.({ ok: true });
+    emitRoomState(room);
+  });
+
+  socket.on("game:tossDecision", (decision, ack) => {
+    const room = getRoomForSocket(socket);
+    const player = room ? getPlayer(room, socket.id) : null;
+    const normalizedDecision = String(decision || "").trim().toLowerCase();
+
+    if (!room || !player || room.status !== "toss" || room.toss?.phase !== "decide") {
+      ack?.({ ok: false, error: "The toss decision is not ready." });
+      return;
+    }
+
+    if (room.toss.winnerId !== socket.id) {
+      ack?.({ ok: false, error: "The toss winner must choose." });
+      return;
+    }
+
+    if (!["bat", "bowl"].includes(normalizedDecision)) {
+      ack?.({ ok: false, error: "Choose bat or bowl." });
+      return;
+    }
+
+    const firstBatterId =
+      normalizedDecision === "bat" ? socket.id : otherPlayerId(room, socket.id);
+
+    startMatch(room, firstBatterId);
+    room.toss.decision = normalizedDecision;
+
+    ack?.({ ok: true });
     emitRoomState(room);
   });
 
@@ -340,7 +430,10 @@ io.on("connection", (socket) => {
     room.rematchRequests.add(socket.id);
 
     if (room.rematchRequests.size === MAX_PLAYERS) {
-      startMatch(room, room.initialBowlerId || otherPlayerId(room, room.initialBatterId));
+      const nextCallerId = room.toss?.callerId
+        ? otherPlayerId(room, room.toss.callerId)
+        : room.initialBowlerId || room.players[0].id;
+      startToss(room, nextCallerId);
     }
 
     ack?.({ ok: true });

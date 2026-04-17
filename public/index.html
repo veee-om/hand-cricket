@@ -99,6 +99,32 @@
             </p>
           </div>
 
+          <div id="toss-panel" class="toss-panel" hidden>
+            <div>
+              <p class="section-label">Toss</p>
+              <h2 id="toss-title">Call the toss</h2>
+              <p id="toss-copy" class="helper-text">
+                The coin decides who chooses to bat or bowl.
+              </p>
+            </div>
+            <div id="toss-call-actions" class="action-row">
+              <button class="secondary-button" data-toss-call="heads" type="button">
+                Heads
+              </button>
+              <button class="secondary-button" data-toss-call="tails" type="button">
+                Tails
+              </button>
+            </div>
+            <div id="toss-decision-actions" class="action-row" hidden>
+              <button class="primary-button" data-toss-decision="bat" type="button">
+                Bat First
+              </button>
+              <button class="secondary-button" data-toss-decision="bowl" type="button">
+                Bowl First
+              </button>
+            </div>
+          </div>
+
           <div id="choice-panel" class="number-grid" aria-label="Choose a number from 1 to 6">
             <button class="number-button" data-choice="1" type="button">1</button>
             <button class="number-button" data-choice="2" type="button">2</button>
@@ -111,7 +137,7 @@
           <p id="message-banner" class="message-banner" aria-live="polite"></p>
 
           <button id="rematch-button" class="primary-button wide-button" type="button" hidden>
-            Rematch With Swapped Roles
+            Request Rematch
           </button>
         </div>
 
@@ -135,6 +161,18 @@
           </div>
         </aside>
       </section>
+
+      <div id="event-modal" class="modal-backdrop" hidden>
+        <div id="event-card" class="event-card" role="dialog" aria-live="assertive">
+          <div id="event-animation" class="event-animation"></div>
+          <p id="event-kicker" class="section-label">Result</p>
+          <h2 id="event-title">Runs scored</h2>
+          <p id="event-copy" class="helper-text">The next ball is ready.</p>
+          <button id="event-close" class="primary-button" type="button">
+            Continue
+          </button>
+        </div>
+      </div>
     </main>
 
     <script src="/socket.io/socket.io.js"></script>

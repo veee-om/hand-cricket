@@ -13,6 +13,16 @@ const guest = io(SERVER_URL, {
 });
 
 let timeout;
+let hostState = null;
+let guestState = null;
+
+host.on("room:state", (state) => {
+  hostState = state;
+});
+
+guest.on("room:state", (state) => {
+  guestState = state;
+});
 
 function closeAll() {
   clearTimeout(timeout);
@@ -64,17 +74,86 @@ function waitForConnect(socket, label) {
   });
 }
 
+function waitForState(socket, getCurrentState, predicate, label) {
+  return new Promise((resolve, reject) => {
+    const currentState = getCurrentState();
+
+    if (currentState && predicate(currentState)) {
+      resolve(currentState);
+      return;
+    }
+
+    const timer = setTimeout(() => {
+      socket.off("room:state", onState);
+      reject(new Error(`Timed out waiting for ${label}.`));
+    }, 2500);
+
+    function onState(state) {
+      if (!predicate(state)) {
+        return;
+      }
+
+      clearTimeout(timer);
+      socket.off("room:state", onState);
+      resolve(state);
+    }
+
+    socket.on("room:state", onState);
+  });
+}
+
 async function run() {
   timeout = setTimeout(() => fail("Smoke test timed out."), TIMEOUT_MS);
 
   await Promise.all([waitForConnect(host, "Host"), waitForConnect(guest, "Guest")]);
   const created = await emitAck(host, "room:create");
   await emitAck(guest, "room:join", created.roomCode);
+  let state = await waitForState(host, () => hostState, (roomState) => roomState.status === "toss", "toss");
+  const caller = state.toss.callerId === state.you.id ? host : guest;
+  await emitAck(caller, "game:tossCall", "heads");
+  state = await waitForState(
+    host,
+    () => hostState,
+    (roomState) => roomState.toss?.phase === "decide",
+    "toss result"
+  );
+  const decider = state.toss.winnerId === state.you.id ? host : guest;
+  await emitAck(decider, "game:tossDecision", "bat");
+  await waitForState(
+    host,
+    () => hostState,
+    (roomState) => roomState.status === "playing",
+    "match start"
+  );
   await emitAck(host, "game:choose", 2);
+  await emitAck(guest, "game:choose", 2);
+  await waitForState(
+    host,
+    () => hostState,
+    (roomState) => roomState.inningsNumber === 2,
+    "second innings"
+  );
+  await emitAck(host, "game:choose", 3);
   await emitAck(guest, "game:choose", 3);
+  await waitForState(
+    host,
+    () => hostState,
+    (roomState) => roomState.status === "finished",
+    "match result"
+  );
+  await Promise.all([
+    emitAck(host, "game:rematch"),
+    emitAck(guest, "game:rematch"),
+  ]);
+  await waitForState(
+    host,
+    () => hostState,
+    (roomState) => roomState.status === "toss",
+    "rematch toss"
+  );
 
   closeAll();
-  console.log(`Smoke test passed. Room ${created.roomCode} created, joined, and played one ball.`);
+  console.log(`Smoke test passed. Room ${created.roomCode} created, played, and reached rematch toss.`);
 }
 
 run().catch((error) => fail(error.message));

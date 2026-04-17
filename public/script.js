@@ -16,14 +16,33 @@ const elements = {
   targetText: document.getElementById("target-text"),
   messageBanner: document.getElementById("message-banner"),
   numberButtons: Array.from(document.querySelectorAll(".number-button")),
+  tossPanel: document.getElementById("toss-panel"),
+  tossTitle: document.getElementById("toss-title"),
+  tossCopy: document.getElementById("toss-copy"),
+  tossCallActions: document.getElementById("toss-call-actions"),
+  tossDecisionActions: document.getElementById("toss-decision-actions"),
+  tossCallButtons: Array.from(document.querySelectorAll("[data-toss-call]")),
+  tossDecisionButtons: Array.from(document.querySelectorAll("[data-toss-decision]")),
   playersList: document.getElementById("players-list"),
   lastBallTitle: document.getElementById("last-ball-title"),
   lastBallCopy: document.getElementById("last-ball-copy"),
   inningsList: document.getElementById("innings-list"),
   rematchButton: document.getElementById("rematch-button"),
+  eventModal: document.getElementById("event-modal"),
+  eventCard: document.getElementById("event-card"),
+  eventAnimation: document.getElementById("event-animation"),
+  eventKicker: document.getElementById("event-kicker"),
+  eventTitle: document.getElementById("event-title"),
+  eventCopy: document.getElementById("event-copy"),
+  eventClose: document.getElementById("event-close"),
 };
 
 let latestState = null;
+let lastBallPopupId = null;
+let lastMatchPopupKey = null;
+let lastTossPopupKey = null;
+let activeModal = null;
+const modalQueue = [];
 
 function setMessage(message, tone = "") {
   elements.messageBanner.textContent = message;
@@ -48,6 +67,36 @@ function emitWithAck(eventName, payload, fallbackError) {
   });
 }
 
+function enqueueModal(modal) {
+  if (activeModal) {
+    modalQueue.push(modal);
+    return;
+  }
+
+  showModal(modal);
+}
+
+function showModal(modal) {
+  activeModal = modal;
+  elements.eventKicker.textContent = modal.kicker;
+  elements.eventTitle.textContent = modal.title;
+  elements.eventCopy.textContent = modal.copy;
+  elements.eventClose.textContent = modal.buttonText || "Continue";
+  elements.eventAnimation.className = `event-animation ${modal.animation || ""}`;
+  elements.eventModal.hidden = false;
+}
+
+function closeModal() {
+  elements.eventModal.hidden = true;
+  activeModal = null;
+
+  const nextModal = modalQueue.shift();
+
+  if (nextModal) {
+    window.setTimeout(() => showModal(nextModal), 120);
+  }
+}
+
 function playerLabel(state, playerId) {
   return state.players.find((player) => player.id === playerId)?.label || "Player";
 }
@@ -65,7 +114,11 @@ function renderPlayers(state) {
   elements.playersList.innerHTML = state.players
     .map((player) => {
       const role =
-        state.match?.battingId === player.id
+        state.status === "toss" && state.toss?.callerId === player.id
+          ? "Calling"
+          : state.status === "toss" && state.toss?.winnerId === player.id
+            ? "Toss won"
+            : state.match?.battingId === player.id
           ? "Batting"
           : state.match?.bowlingId === player.id
             ? "Bowling"
@@ -78,6 +131,11 @@ function renderPlayers(state) {
 }
 
 function renderInnings(state) {
+  if (state.status === "toss") {
+    elements.inningsList.innerHTML = '<li><span>Toss</span><span>In progress</span></li>';
+    return;
+  }
+
   if (!state.inningsScores.length) {
     elements.inningsList.innerHTML = '<li><span>First innings</span><span>In play</span></li>';
     return;
@@ -117,8 +175,12 @@ function renderMatch(state) {
   const match = state.match;
 
   if (!match) {
-    elements.inningsTitle.textContent = "Waiting for Player 2";
-    elements.roleCopy.textContent = "Share the room code so the second player can join.";
+    elements.inningsTitle.textContent =
+      state.status === "toss" ? "Toss before the first ball" : "Waiting for Player 2";
+    elements.roleCopy.textContent =
+      state.status === "toss"
+        ? "Call the coin, then the toss winner chooses to bat or bowl."
+        : "Share the room code so the second player can join.";
     elements.scoreText.textContent = "0 / 0";
     elements.ballsText.textContent = `0 / ${state.maxBalls}`;
     elements.targetText.textContent = "Set first";
@@ -155,6 +217,44 @@ function renderMatch(state) {
   }
 }
 
+function renderToss(state) {
+  const toss = state.toss;
+  const isToss = state.status === "toss" && toss;
+  const isCaller = toss?.callerId === state.you?.id;
+  const isWinner = toss?.winnerId === state.you?.id;
+
+  elements.tossPanel.hidden = !isToss;
+
+  if (!isToss) {
+    return;
+  }
+
+  if (toss.phase === "call") {
+    elements.tossTitle.textContent = `${playerLabel(state, toss.callerId)} calls the toss`;
+    elements.tossCopy.textContent = isCaller
+      ? "Choose heads or tails."
+      : "Waiting for the other player to call heads or tails.";
+    elements.tossCallActions.hidden = false;
+    elements.tossDecisionActions.hidden = true;
+
+    for (const button of elements.tossCallButtons) {
+      button.disabled = !isCaller;
+    }
+  } else {
+    const winner = playerLabel(state, toss.winnerId);
+    elements.tossTitle.textContent = `${winner} won the toss`;
+    elements.tossCopy.textContent = isWinner
+      ? `It landed on ${toss.result}. Choose your first innings role.`
+      : `It landed on ${toss.result}. Waiting for ${winner} to choose.`;
+    elements.tossCallActions.hidden = true;
+    elements.tossDecisionActions.hidden = false;
+
+    for (const button of elements.tossDecisionButtons) {
+      button.disabled = !isWinner;
+    }
+  }
+}
+
 function renderRematch(state) {
   const hasRequested = state.rematchRequests.includes(state.you?.id);
   const requests = state.rematchRequests.length;
@@ -163,7 +263,7 @@ function renderRematch(state) {
   elements.rematchButton.disabled = hasRequested;
   elements.rematchButton.textContent = hasRequested
     ? `Rematch requested (${requests}/2)`
-    : "Rematch With Swapped Roles";
+    : "Request Rematch";
 }
 
 function renderChoices(state) {
@@ -173,6 +273,68 @@ function renderChoices(state) {
     button.disabled = !canChoose;
     button.classList.toggle("locked", state.yourChoiceLocked);
   }
+}
+
+function maybeShowTossPopup(state) {
+  const toss = state.toss;
+
+  if (state.status !== "toss" || !toss?.result) {
+    return;
+  }
+
+  const popupKey = `${toss.spinId}:${toss.result}:${toss.winnerId}`;
+
+  if (lastTossPopupKey === popupKey) {
+    return;
+  }
+
+  lastTossPopupKey = popupKey;
+  enqueueModal({
+    kicker: "Toss Result",
+    title: `${toss.result.toUpperCase()} wins`,
+    copy: `${playerLabel(state, toss.winnerId)} won the toss and will choose to bat or bowl.`,
+    animation: "coin-flip",
+  });
+}
+
+function maybeShowBallPopup(state) {
+  const delivery = state.lastDelivery;
+
+  if (!delivery?.id || lastBallPopupId === delivery.id) {
+    return;
+  }
+
+  lastBallPopupId = delivery.id;
+
+  enqueueModal({
+    kicker: `Ball ${state.match?.balls || delivery.id}`,
+    title: delivery.out ? "Out!" : `${delivery.runs} run${delivery.runs === 1 ? "" : "s"}`,
+    copy: `Batter picked ${delivery.batterChoice}. Bowler picked ${delivery.bowlerChoice}. ${delivery.text}`,
+    animation: delivery.out ? "wicket-burst" : "run-sweep",
+  });
+}
+
+function maybeShowMatchPopup(state) {
+  if (state.status !== "finished") {
+    return;
+  }
+
+  const popupKey = `${state.roomCode}:${state.inningsScores.length}:${state.winnerId || "tie"}`;
+
+  if (lastMatchPopupKey === popupKey) {
+    return;
+  }
+
+  lastMatchPopupKey = popupKey;
+  enqueueModal({
+    kicker: "Match Result",
+    title: state.winnerId ? `${playerLabel(state, state.winnerId)} wins` : "Match tied",
+    copy: state.winnerId
+      ? "A sharp innings sealed the turf."
+      : "Nothing split the two players today.",
+    animation: state.winnerId ? "trophy-pop" : "coin-flip",
+    buttonText: "Nice",
+  });
 }
 
 function render(state) {
@@ -185,15 +347,21 @@ function render(state) {
     state.status === "waiting"
       ? "Room created. Share the code with Player 2."
       : state.status === "finished"
-        ? "Match complete. Run it back with swapped batting and bowling."
+        ? "Match complete. Request a rematch to toss again."
+        : state.status === "toss"
+          ? "The toss is on. Winner chooses bat or bowl."
         : "Both players are in. Lock your number each ball.";
 
   renderPlayers(state);
   renderMatch(state);
+  renderToss(state);
   renderLastDelivery(state);
   renderInnings(state);
   renderChoices(state);
   renderRematch(state);
+  maybeShowTossPopup(state);
+  maybeShowBallPopup(state);
+  maybeShowMatchPopup(state);
 }
 
 elements.createRoom.addEventListener("click", () => {
@@ -240,9 +408,27 @@ for (const button of elements.numberButtons) {
   });
 }
 
+for (const button of elements.tossCallButtons) {
+  button.addEventListener("click", () => {
+    emitWithAck("game:tossCall", button.dataset.tossCall, "Could not call the toss.");
+  });
+}
+
+for (const button of elements.tossDecisionButtons) {
+  button.addEventListener("click", () => {
+    emitWithAck(
+      "game:tossDecision",
+      button.dataset.tossDecision,
+      "Could not choose your toss decision."
+    );
+  });
+}
+
 elements.rematchButton.addEventListener("click", () => {
   emitWithAck("game:rematch", null, "Could not request a rematch.");
 });
+
+elements.eventClose.addEventListener("click", closeModal);
 
 setLobbyReady(false);
 elements.statusCopy.textContent = "Connecting to the turf server...";
