@@ -22,8 +22,21 @@ const rooms = new Map();
 
 app.use(express.static(path.join(__dirname, "public")));
 
+app.get("/", (_req, res) => {
+  res.sendFile(path.join(__dirname, "public", "index.html"));
+});
+
 app.get("/health", (_req, res) => {
   res.json({ ok: true, game: "Vyom's Cricket Turf" });
+});
+
+app.get("*", (req, res, next) => {
+  if (req.path.startsWith("/socket.io")) {
+    next();
+    return;
+  }
+
+  res.sendFile(path.join(__dirname, "public", "index.html"));
 });
 
 function makeRoomCode() {
@@ -357,6 +370,6 @@ io.on("connection", (socket) => {
   });
 });
 
-server.listen(PORT, () => {
+server.listen(PORT, "0.0.0.0", () => {
   console.log(`Vyom's Cricket Turf running on port ${PORT}`);
 });
